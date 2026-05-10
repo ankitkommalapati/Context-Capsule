@@ -18,7 +18,7 @@ Context Capsule is a local-first handoff tool for moving work between LLM sessio
 ## Backend Setup
 
 ```bash
-cd "/Users/ankitkommalapati/Documents/New project"
+cd "/Users/ankitkommalapati/Documents/Context Capsule"
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
@@ -54,7 +54,7 @@ curl http://127.0.0.1:8000/
 5. Select:
 
 ```text
-/Users/ankitkommalapati/Documents/New project/extension
+/Users/ankitkommalapati/Documents/Context Capsule/extension
 ```
 
 The extension expects the backend at `http://127.0.0.1:8000`.
