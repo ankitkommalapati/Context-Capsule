@@ -8,7 +8,9 @@ Context Capsule is a local-first handoff tool for moving work between LLM sessio
 - Captures manual pasted context.
 - Captures selected text from the active browser tab.
 - Extracts visible chat/page text from LLM pages with generic heuristics.
+- Extracts loaded Claude conversations with Claude-specific page heuristics.
 - Uploads files into the active capsule.
+- Imports Claude exports, preserves the original export, writes a normalized Markdown transcript, and summarizes it into the capsule.
 - Uses Groq to summarize raw context into a portable state.
 - Generates a handoff prompt for another LLM.
 - Exports Markdown, JSON, and ZIP bundles.
@@ -59,10 +61,20 @@ curl http://127.0.0.1:8000/
 
 The extension expects the backend at `http://127.0.0.1:8000`.
 
+## Claude Import
+
+Claude exports can be requested from Claude Settings > Privacy > Export data. The import flow accepts a Claude ZIP or JSON export, looks for conversation, project, and memory data, and saves two artifacts:
+
+- the original imported file
+- a normalized Markdown transcript
+
+Then it asks Groq for a detailed capsule summary. The full normalized transcript remains stored locally as an artifact so details are not lost if a compact summary has to be generated.
+
 ## Current Limits
 
 - The extension cannot access hidden LLM memory. It only stores text/files you provide or text visible in the browser page.
 - Chat extraction is heuristic in this MVP. It supports common page structures but may need site-specific extractors later.
+- Claude import is defensive because Anthropic does not document every export field shape. The importer preserves unknown attachment/file metadata instead of discarding it.
 - Groq model availability can change, so the model is configured in `.env` instead of hard-coded.
 
 ## Suggested Next Steps

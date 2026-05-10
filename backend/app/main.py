@@ -11,11 +11,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
 from .config import ROOT_DIR
-from .groq_client import summarize_with_groq
+from .groq_client import summarize_import_with_groq, summarize_with_groq
 from .handoff import build_handoff_markdown
+from .importers import parse_claude_export
 from .models import CapsuleCreate, CapsuleUpdate, ContextCapture, HandoffResponse, SummarizeRequest
 from .storage import (
     add_context_item,
+    add_text_artifact,
     add_uploaded_file,
     capsule_to_json,
     create_capsule,
@@ -35,6 +37,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def apply_summary_to_capsule(capsule_id: str, summary: dict) -> dict:
+    capsule = get_capsule(capsule_id)
+    capsule.user_goal = summary.get("user_goal", capsule.user_goal) or ""
+    capsule.current_state = summary.get("current_state", capsule.current_state) or ""
+    capsule.important_decisions = summary.get("important_decisions", capsule.important_decisions) or []
+    capsule.open_tasks = summary.get("open_tasks", capsule.open_tasks) or []
+    capsule.known_problems = summary.get("known_problems", capsule.known_problems) or []
+    capsule.style_preferences = summary.get("style_preferences", capsule.style_preferences) or []
+    return capsule_to_json(save_capsule(capsule))
 
 
 @app.get("/")
@@ -83,13 +96,63 @@ async def upload_file(capsule_id: str, file: UploadFile = File(...)) -> dict:
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Capsule not found")
 
-    with NamedTemporaryFile(delete=False) as tmp:
+    with NamedTemporaryFile(delete=False, suffix=Path(file.filename or "").suffix) as tmp:
         tmp_path = Path(tmp.name)
         tmp.write(await file.read())
 
     try:
         capsule = add_uploaded_file(capsule_id, tmp_path, file.filename or "upload", file.content_type)
         return capsule_to_json(capsule)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+@app.post("/capsules/{capsule_id}/imports/claude")
+async def import_claude_export(capsule_id: str, file: UploadFile = File(...)) -> dict:
+    try:
+        capsule = get_capsule(capsule_id)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Capsule not found")
+
+    with NamedTemporaryFile(delete=False, suffix=Path(file.filename or "").suffix) as tmp:
+        tmp_path = Path(tmp.name)
+        tmp.write(await file.read())
+
+    try:
+        parsed = parse_claude_export(tmp_path)
+        add_uploaded_file(capsule_id, tmp_path, file.filename or "claude-export", file.content_type)
+        add_text_artifact(
+            capsule_id,
+            f"{Path(file.filename or 'claude-export').stem}-normalized.md",
+            parsed.markdown,
+            "text/markdown",
+            parsed.context_note,
+        )
+        add_context_item(
+            ContextCapture(
+                capsule_id=capsule_id,
+                source="claude-import",
+                title=parsed.title,
+                content=parsed.context_note,
+            )
+        )
+        summary = await summarize_import_with_groq(capsule, parsed.title, parsed.markdown)
+        capsule_json = apply_summary_to_capsule(capsule_id, summary)
+        return {
+            "capsule": capsule_json,
+            "import": {
+                "title": parsed.title,
+                "conversations_count": parsed.conversations_count,
+                "projects_count": parsed.projects_count,
+                "memories_count": parsed.memories_count,
+            },
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Claude import failed: {exc}")
     finally:
         tmp_path.unlink(missing_ok=True)
 
@@ -108,13 +171,7 @@ async def summarize(capsule_id: str, payload: SummarizeRequest) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Groq summarization failed: {exc}")
 
-    capsule.user_goal = summary.get("user_goal", capsule.user_goal) or ""
-    capsule.current_state = summary.get("current_state", capsule.current_state) or ""
-    capsule.important_decisions = summary.get("important_decisions", capsule.important_decisions) or []
-    capsule.open_tasks = summary.get("open_tasks", capsule.open_tasks) or []
-    capsule.known_problems = summary.get("known_problems", capsule.known_problems) or []
-    capsule.style_preferences = summary.get("style_preferences", capsule.style_preferences) or []
-    return capsule_to_json(save_capsule(capsule))
+    return apply_summary_to_capsule(capsule_id, summary)
 
 
 @app.get("/capsules/{capsule_id}/handoff", response_model=HandoffResponse)

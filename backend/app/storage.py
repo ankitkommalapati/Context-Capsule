@@ -6,6 +6,7 @@ from typing import Optional, Union
 from uuid import uuid4
 import json
 import shutil
+import re
 
 from .config import DATA_DIR
 from .models import Artifact, Capsule, CapsuleCreate, CapsuleUpdate, ContextCapture, RawContextItem
@@ -36,6 +37,18 @@ def versions_dir(capsule_id: str) -> Path:
 
 def uploads_dir(capsule_id: str) -> Path:
     return capsule_dir(capsule_id) / "uploads"
+
+
+def safe_filename(filename: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", filename).strip(".-")
+    return cleaned or "artifact"
+
+
+def artifact_path(destination: Path) -> str:
+    try:
+        return str(destination.relative_to(DATA_DIR.parent))
+    except ValueError:
+        return str(destination)
 
 
 def list_capsules() -> list[Capsule]:
@@ -110,7 +123,7 @@ def add_uploaded_file(capsule_id: str, source_path: Path, filename: str, content
     destination_dir = uploads_dir(capsule_id)
     destination_dir.mkdir(parents=True, exist_ok=True)
     file_id = str(uuid4())
-    destination = destination_dir / f"{file_id}-{filename}"
+    destination = destination_dir / f"{file_id}-{safe_filename(filename)}"
     shutil.copyfile(source_path, destination)
 
     summary = None
@@ -125,8 +138,28 @@ def add_uploaded_file(capsule_id: str, source_path: Path, filename: str, content
             id=file_id,
             name=filename,
             kind=content_type or "application/octet-stream",
-            path=str(destination.relative_to(DATA_DIR.parent)),
+            path=artifact_path(destination),
             summary=summary,
+            created_at=now_iso(),
+        )
+    )
+    return save_capsule(capsule)
+
+
+def add_text_artifact(capsule_id: str, filename: str, content: str, kind: str, summary: Optional[str] = None) -> Capsule:
+    capsule = get_capsule(capsule_id)
+    destination_dir = uploads_dir(capsule_id)
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    file_id = str(uuid4())
+    destination = destination_dir / f"{file_id}-{safe_filename(filename)}"
+    destination.write_text(content)
+    capsule.artifacts.append(
+        Artifact(
+            id=file_id,
+            name=filename,
+            kind=kind,
+            path=artifact_path(destination),
+            summary=summary if summary is not None else content[:12000],
             created_at=now_iso(),
         )
     )

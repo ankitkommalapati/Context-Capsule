@@ -14,6 +14,7 @@ const els = {
   extractChat: document.getElementById("extractChat"),
   fileInput: document.getElementById("fileInput"),
   uploadFiles: document.getElementById("uploadFiles"),
+  importClaude: document.getElementById("importClaude"),
   userGoal: document.getElementById("userGoal"),
   currentState: document.getElementById("currentState"),
   importantDecisions: document.getElementById("importantDecisions"),
@@ -163,6 +164,97 @@ function extractSelectionFromPage() {
 }
 
 function extractConversationFromPage() {
+  function visibleText(node) {
+    return node?.innerText?.replace(/\n{3,}/g, "\n\n").trim() || "";
+  }
+
+  function roleFromClaudeNode(node) {
+    const label = node.getAttribute("aria-label") || node.getAttribute("data-testid") || "";
+    const text = label.toLowerCase();
+    if (text.includes("human") || text.includes("user")) return "user";
+    if (text.includes("assistant") || text.includes("claude")) return "assistant";
+    const nearby = node.closest("[data-testid], [aria-label], article, [role='article']");
+    const nearbyLabel = nearby?.getAttribute("aria-label") || nearby?.getAttribute("data-testid") || "";
+    const nearbyText = nearbyLabel.toLowerCase();
+    if (nearbyText.includes("human") || nearbyText.includes("user")) return "user";
+    if (nearbyText.includes("assistant") || nearbyText.includes("claude")) return "assistant";
+    return "message";
+  }
+
+  function extractClaudeConversation() {
+    const claudeSelectors = [
+      "[data-testid='user-message']",
+      "[data-testid='assistant-message']",
+      "[data-testid*='message']",
+      "[data-testid*='conversation']",
+      ".font-claude-message",
+      "[class*='font-claude-message']",
+      "[class*='whitespace-pre-wrap']",
+      "article",
+      "[role='article']"
+    ];
+    const nodes = [];
+    const seenNodes = new Set();
+    for (const selector of claudeSelectors) {
+      for (const node of document.querySelectorAll(selector)) {
+        if (seenNodes.has(node)) continue;
+        const text = visibleText(node);
+        if (text.length < 8) continue;
+        seenNodes.add(node);
+        nodes.push({ node, text, role: roleFromClaudeNode(node) });
+      }
+    }
+
+    const filtered = [];
+    for (const candidate of nodes) {
+      const isParentDuplicate = nodes.some(
+        (other) =>
+          other !== candidate &&
+          other.node.contains(candidate.node) &&
+          other.text.includes(candidate.text) &&
+          other.text.length < candidate.text.length * 2.5
+      );
+      if (!isParentDuplicate) filtered.push(candidate);
+    }
+
+    const chunks = [];
+    const seenText = new Set();
+    for (const item of filtered) {
+      const normalized = item.text.replace(/\s+/g, " ").slice(0, 1000);
+      if (seenText.has(normalized)) continue;
+      seenText.add(normalized);
+      chunks.push(`[claude:${item.role}]\n${item.text}`);
+    }
+
+    const projectBits = [];
+    for (const selector of ["[data-testid*='project']", "[href*='/project/']", "[aria-label*='Project']"]) {
+      for (const node of document.querySelectorAll(selector)) {
+        const text = visibleText(node);
+        if (text && text.length > 4 && text.length < 2000) projectBits.push(text);
+      }
+    }
+
+    return {
+      chunks,
+      projectContext: [...new Set(projectBits)].slice(0, 12),
+    };
+  }
+
+  const isClaude = location.hostname.includes("claude.ai");
+  if (isClaude) {
+    const claude = extractClaudeConversation();
+    if (claude.chunks.length) {
+      const projectContext = claude.projectContext.length
+        ? `# Claude Project / Page Context\n${claude.projectContext.join("\n\n")}\n\n`
+        : "";
+      return {
+        title: document.title,
+        url: location.href,
+        content: `${projectContext}# Loaded Claude Conversation\n${claude.chunks.join("\n\n---\n\n")}`.slice(0, 250000),
+      };
+    }
+  }
+
   const selectors = [
     "[data-message-author-role]",
     "[data-testid^='conversation-turn']",
@@ -191,7 +283,7 @@ function extractConversationFromPage() {
   return {
     title: document.title,
     url: location.href,
-    content: content.slice(0, 120000),
+    content: content.slice(0, 250000),
   };
 }
 
@@ -284,6 +376,27 @@ els.uploadFiles.addEventListener("click", async () => {
     }
     els.fileInput.value = "";
     setMessage("Files uploaded.");
+  } catch (error) {
+    setMessage(error.message, true);
+  }
+});
+
+els.importClaude.addEventListener("click", async () => {
+  try {
+    const capsuleId = requireCapsule();
+    if (!els.fileInput.files.length) throw new Error("Choose a Claude export file or ZIP first.");
+    if (els.fileInput.files.length > 1) throw new Error("Import one Claude export at a time.");
+    const form = new FormData();
+    form.append("file", els.fileInput.files[0]);
+    setMessage("Importing Claude export and summarizing with Groq...");
+    const response = await fetch(`${API_BASE}/capsules/${capsuleId}/imports/claude`, { method: "POST", body: form });
+    if (!response.ok) throw new Error(await response.text());
+    const result = await response.json();
+    fillCapsule(result.capsule);
+    els.fileInput.value = "";
+    setMessage(
+      `Claude import summarized: ${result.import.conversations_count} conversations, ${result.import.projects_count} projects.`
+    );
   } catch (error) {
     setMessage(error.message, true);
   }
