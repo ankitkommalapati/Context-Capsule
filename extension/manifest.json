@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Context Capsule",
+  "version": "0.1.0",
+  "description": "Capture LLM session context and export portable handoff capsules.",
+  "action": {
+    "default_title": "Context Capsule",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1:8000/*", "http://localhost:8000/*"]
+}

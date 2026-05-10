@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Context Capsule</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div>
+          <h1>Context Capsule</h1>
+          <p id="backendStatus">Checking backend...</p>
+        </div>
+        <button id="refreshCapsules" title="Refresh capsules">Refresh</button>
+      </header>
+
+      <section class="section">
+        <label for="capsuleSelect">Capsule</label>
+        <div class="row">
+          <select id="capsuleSelect"></select>
+          <button id="loadCapsule">Load</button>
+        </div>
+        <div class="stack compact">
+          <input id="newCapsuleName" type="text" placeholder="New capsule name" />
+          <textarea id="newCapsuleGoal" rows="2" placeholder="Goal for this context"></textarea>
+          <button id="createCapsule">Create Capsule</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Capture</h2>
+        <textarea id="manualContext" rows="5" placeholder="Paste chat history, notes, requirements, or decisions"></textarea>
+        <div class="buttonGrid">
+          <button id="saveManual">Save Paste</button>
+          <button id="saveSelection">Save Selection</button>
+          <button id="extractChat">Extract Page</button>
+        </div>
+        <input id="fileInput" type="file" multiple />
+        <button id="uploadFiles">Upload Files</button>
+      </section>
+
+      <section class="section">
+        <h2>Capsule State</h2>
+        <label for="userGoal">User Goal</label>
+        <textarea id="userGoal" rows="2"></textarea>
+        <label for="currentState">Current State</label>
+        <textarea id="currentState" rows="4"></textarea>
+        <label for="importantDecisions">Important Decisions</label>
+        <textarea id="importantDecisions" rows="3" placeholder="One per line"></textarea>
+        <label for="openTasks">Open Tasks</label>
+        <textarea id="openTasks" rows="3" placeholder="One per line"></textarea>
+        <label for="knownProblems">Known Problems</label>
+        <textarea id="knownProblems" rows="3" placeholder="One per line"></textarea>
+        <label for="stylePreferences">Style / Preferences</label>
+        <textarea id="stylePreferences" rows="3" placeholder="One per line"></textarea>
+        <div class="buttonGrid">
+          <button id="saveState">Save State</button>
+          <button id="summarize">Summarize</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Handoff</h2>
+        <div class="buttonGrid">
+          <button id="generateHandoff">Generate</button>
+          <button id="copyHandoff">Copy</button>
+        </div>
+        <textarea id="handoffOutput" rows="8" readonly placeholder="Generated handoff prompt appears here"></textarea>
+        <div class="links">
+          <a id="markdownExport" href="#" target="_blank">Markdown</a>
+          <a id="jsonExport" href="#" target="_blank">JSON</a>
+          <a id="zipExport" href="#" target="_blank">ZIP</a>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Versions</h2>
+        <ul id="versionList"></ul>
+      </section>
+
+      <p id="message" class="message"></p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>
